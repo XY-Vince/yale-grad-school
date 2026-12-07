@@ -35,3 +35,8 @@
 - SERP 仅在含独特线索、原站不可读或需要解释受阻时保留。相同字节存一份并复用 source_id；不同日期/查询的摘要有实质变化时分开登记。每个执行过的查询仍留日志，不必逐次另存整页。
 - 摘要是唯一存续材料时标 S4，保存精确可见片段和指向 URL，正文与摘要的归属分别判断。999/authwall 页面只能证明访问受阻，不能支撑墙后履历。
 - 2026-10-17 本次工具访问：[Directory](https://directory.yale.edu/) 转到 CAS 登录；[YCS](https://courses.yale.edu/) 返回 JavaScript/机器人验证页，均未登录或绕过。EliScholar、Tsai CITY、Yale Ventures、ISPS、Cowles、MacMillan 首页可读；具体人物记录与活动资格仍须逐次核实。上述访问状态会变化。
+
+
+`yalie-scout --local-recall` 直接查询 OpenAlex Authors、Crossref Works 和 ORCID Public Search；
+常规网页搜索失败时，在剩余预算内尝试这些接口。逐服务记录状态和结果数。限流、拒绝访问、
+网络错误与空响应分开处理。索引结果只作发现线索。凭公开作者 ID、机构页面和原文核查归属。

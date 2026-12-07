@@ -326,3 +326,21 @@ def test_inferred_cannot_be_presented_as_fact_or_without_a_check(tmp_path, mutat
         report.write(f'\n## {heading}\n[LEAD-01](#lead-01)\n<a id="lead-01"></a>\n')
     seal(root)
     assert audit(root).assessment()["result"] == "FAIL"
+
+
+@pytest.mark.parametrize("attach", [True, False])
+def test_verified_premise_needs_same_line_inferred_lead(tmp_path, attach):
+    root = bundle(tmp_path / "case")
+    row = {"lead_id": "LEAD-01", "status": "INFERRED",
+           "inference_basis": "The affiliation could be for a different role.",
+           "verification_path": "Compare appointment dates on the faculty directory and CV."}
+    (root / "corroborated_leads.jsonl").write_text(json.dumps(row))
+    with (root / "recall_report.md").open("a") as report:
+        gap = " " if attach else "\n"
+        report.write(
+            '\n## INFERRED\nBased on [VCLM-01](#vclm-01), Alice Wang may be a professor.'
+            + gap + '[LEAD-01](#lead-01)\n<a id="lead-01"></a>\n'
+        )
+    seal(root)
+    v = audit(root)
+    assert not v.errors if attach else any("same line" in error for error in v.errors)

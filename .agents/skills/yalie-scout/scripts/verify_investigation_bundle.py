@@ -1633,8 +1633,12 @@ class BundleVerifier:
             if cid not in self.verified_claim_ids:
                 self.errors.append(f"recall_report.md cites phantom claim ID not in verified_claims: {cid}")
 
+        # Mixed lead lines express a hypothesis, not a restatement of the premise.
+        premise_lines = self.audit_inferred_presentation(report_text) if self.mode == "scout" else set()
         # Token overlap is an imperfect review hint, not semantic entailment.
-        for line in report_text.splitlines():
+        for number, line in enumerate(report_text.splitlines()):
+            if number in premise_lines:
+                continue
             line_cids = re.findall(r"\[(VCLM-\d+)\]", line)
             if not line_cids:
                 continue
@@ -1673,8 +1677,6 @@ class BundleVerifier:
             if lid not in self.lead_ids:
                 self.errors.append(f"recall_report.md cites phantom lead ID not in corroborated_leads: {lid}")
 
-        if self.mode == "scout":
-            self.audit_inferred_presentation(report_text)
         cited_oqs = set(re.findall(r"\[(OQ-\d+)\]", report_text))
         for qid in cited_oqs:
             if qid not in self.question_ids:
@@ -1694,14 +1696,16 @@ class BundleVerifier:
             f"Citation closure verified: {len(cited_claims)} claims, {len(cited_leads)} leads, {len(cited_oqs)} questions cited."
         )
 
-    def audit_inferred_presentation(self, report_text: str):
-        """Require an explicit report section and keep its lead citations there."""
+    def audit_inferred_presentation(self, report_text: str) -> Set[int]:
+        """Return the lines tying verified premises to a registered hypothesis."""
         inferred = {lid for lid, lead in self.leads.items() if is_inferred(lead)}
-        if not inferred:
-            return
         seen = set()
+        premise_lines = set()
         section_level = None
-        for line in markdown_visible_text(report_text).splitlines():
+        # Preserve line numbers when masking non-prose.
+        report_text = re.sub(r"<!--.*?-->", lambda match: "\n" * match[0].count("\n"),
+                             report_text, flags=re.DOTALL)
+        for number, line in enumerate(markdown_visible_text(report_text).splitlines()):
             heading = re.match(r"^(#{1,6})\s+(.+)", line)
             if heading:
                 level = len(heading[1])
@@ -1709,16 +1713,21 @@ class BundleVerifier:
                     section_level = None
                 if re.fullmatch(r"(?:\d+[.、]\s*)?(?:INFERRED(?:\s*[—–:-]\s*.+)?|可验证推断\s*[（(]INFERRED[）)])", heading[2], re.IGNORECASE):
                     section_level = level
-            matches = inferred.intersection(re.findall(r"\[(LEAD-\d+)\]", line))
+            visible = re.sub(r"`+[^`]*`+|\]\([^)]*\)", lambda m: "]" if m[0].startswith("]") else "", line)
+            matches = inferred.intersection(re.findall(r"(?<!\\)\[(LEAD-\d+)\]", visible))
             if section_level is None:
                 for lid in sorted(matches):
                     self.errors.append(f"Lead {lid}: INFERRED cited outside its report section.")
             else:
                 seen.update(matches)
-                if re.search(r"\[VCLM-\d+\]", line):
-                    self.errors.append("Verified-claim citations belong outside the INFERRED section.")
+                premises = set(re.findall(r"(?<!\\)\[(VCLM-\d+)\]", visible))
+                if premises and not matches:
+                    self.errors.append("Verified premise in INFERRED must cite an INFERRED lead on the same line.")
+                elif premises:
+                    premise_lines.add(number)
         for lid in sorted(inferred - seen):
             self.errors.append(f"Lead {lid}: missing citation in the INFERRED report section.")
+        return premise_lines
 
     def audit_evidence_links(self, report_file: Path, report_text: str):
         """Validate destinations as well as citation IDs; never fetch remote links."""

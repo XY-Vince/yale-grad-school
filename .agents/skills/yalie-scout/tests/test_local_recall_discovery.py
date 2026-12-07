@@ -10,7 +10,7 @@ def test_aliases_and_chinese_pinyin_are_query_variants_only():
 def test_yale_clue_prioritizes_campus_channels():
     engine = UniversalDiscoveryEngine(aliases=("王丽丽",), local_recall=True)
     scheduled = engine.generate_query_families("Lili Wang", ["耶鲁"])
-    assert {"NAME_VARIANTS", "GREATER_YALE", "SCHOLARLY_INDEX",
+    assert {"NAME_VARIANTS", "GREATER_YALE", "OpenAlex Authors", "Crossref Works", "ORCID Public Search",
             "PROFESSIONAL_REGISTRY"} <= {family for family, _ in scheduled[:10]}
     assert any("elischolar.library.yale.edu" in q for _, queries in scheduled for q in queries)
     plain = UniversalDiscoveryEngine().generate_query_families("Lili Wang", ["independent scholar"])
@@ -24,12 +24,15 @@ def test_recall_keeps_querying_and_retains_backend_failures(tmp_path, monkeypatc
         return [], "BLOCKED", "HTTP 429"
 
     monkeypatch.setattr(engine, "search_web_endpoint", blocked)
+    from types import SimpleNamespace
+    monkeypatch.setattr("core.collectors.discovery_engine.safe_fetch",
+                        lambda *args, **kwargs: SimpleNamespace(status_code=429))
     monkeypatch.setattr("core.collectors.discovery_engine.time.sleep", lambda _: None)
     assert engine.run_discovery("Lili Wang", [], tmp_path) == []
     assert len(engine.query_logs) == 8
     assert any(log["query_family"] == "GREATER_YALE" for log in engine.query_logs)
-    assert all(log["attempts"][0]["http_status"] == 429 and log["status"] == "BLOCKED"
-               for log in engine.query_logs)
+    web = [log for log in engine.query_logs if log["backend"] == "DiscoveryWebSearch"]
+    assert all(log["attempts"][0]["http_status"] == 429 and log["status"] == "BLOCKED" for log in web)
 
 
 def test_local_recall_keeps_fetches_pending_review(tmp_path, monkeypatch):

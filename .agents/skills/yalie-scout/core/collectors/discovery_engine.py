@@ -85,6 +85,71 @@ YALE_SITES = ("yale.edu", "courses.yale.edu", "elischolar.library.yale.edu",
               "ventures.yale.edu", "yaledailynews.com")
 
 
+SCHOLARLY_API_FAMILIES = ("OpenAlex Authors", "Crossref Works", "ORCID Public Search")
+
+
+def scholarly_request(provider: str, name: str, limit: int):
+    if provider == "OpenAlex Authors":
+        return "https://api.openalex.org/authors", {"search": name, "per_page": limit}
+    if provider == "Crossref Works":
+        return "https://api.crossref.org/works", {"query.author": name, "rows": limit}
+    if provider == "ORCID Public Search":
+        escaped = name.replace("\\", "\\\\").replace('"', '\\"')
+        return "https://pub.orcid.org/v3.0/expanded-search/", {
+            "q": f'credit-name:"{escaped}" OR given-and-family-names:"{escaped}"', "rows": limit,
+        }
+    raise ValueError("Unknown scholarly provider")
+
+
+def scholarly_records(provider: str, payload: dict, limit: int):
+    """Project only bibliographic and professional fields into discovery leads."""
+    if provider == "OpenAlex Authors":
+        rows = payload["results"]
+    elif provider == "Crossref Works":
+        rows = payload["message"]["items"]
+    else:
+        # The public API may omit expanded-result for an explicit zero count.
+        rows = payload.get("expanded-result", [] if payload.get("num-found") == 0 else None)
+    if not isinstance(rows, list):
+        raise ValueError("Unexpected scholarly API response schema")
+
+    records = []
+    for row in rows[:limit]:
+        if not isinstance(row, dict):
+            continue
+        if provider == "OpenAlex Authors":
+            match = re.fullmatch(r"https://openalex\.org/(A\d+)", str(row.get("id", "")))
+            if not match:
+                continue
+            url, identifier = match[0], match[1]
+            title = row.get("display_name")
+            affiliations = [inst.get("display_name") for inst in row.get("last_known_institutions") or []
+                            if isinstance(inst, dict)]
+        elif provider == "Crossref Works":
+            identifier = str(row.get("DOI") or "").strip().lower()
+            if not re.fullmatch(r"10\.\d{4,9}/[^\s]+", identifier):
+                continue
+            url = "https://doi.org/" + urllib.parse.quote(identifier, safe="/")
+            titles = row.get("title")
+            title = titles[0] if isinstance(titles, list) and titles else identifier
+            affiliations = [" ".join(filter(None, (str(author.get("given") or ""), str(author.get("family") or ""))))
+                            for author in row.get("author") or [] if isinstance(author, dict)]
+        else:
+            identifier = str(row.get("orcid-id") or "")
+            if not re.fullmatch(r"\d{4}-\d{4}-\d{4}-\d{3}[\dX]", identifier):
+                continue
+            url = "https://orcid.org/" + identifier
+            title = row.get("credit-name") or " ".join(
+                str(row.get(part) or "") for part in ("given-names", "family-names")).strip()
+            affiliations = row.get("institution-name") or []
+        context = [item[:160] for item in affiliations[:8] if isinstance(item, str) and item.strip()]
+        title = str(title or identifier)[:180]
+        records.append({"url": url, "title": title, "snippet": " | ".join([title, *context]),
+                        "metadata": {"provider": provider, "identifier": identifier,
+                                     "attribution": "UNRESOLVED", "evidence_use": "DISCOVERY_ONLY"}})
+    return records
+
+
 class UniversalDiscoveryEngine:
     """
     Executes automated query-family exploration and discovery.
@@ -161,22 +226,23 @@ class UniversalDiscoveryEngine:
         if yale_context:
             families.append(("GREATER_YALE", [f'site:{site} "{norm_name}"' for site in YALE_SITES]))
         if self.local_recall:
-            families.extend([
-                ("SCHOLARLY_INDEX", [f'site:{site} "{norm_name}"'
-                                     for site in ("orcid.org", "openalex.org", "crossref.org")]),
-                ("PROFESSIONAL_REGISTRY", [
-                    f'"{norm_name}" ("professional license" OR "license verification")',
-                    f'"{norm_name}" ("corporate registry" OR "company filing")',
-                ]),
-            ])
+            families[1:1] = [(provider, [norm_name, *variants]) for provider in SCHOLARLY_API_FAMILIES]
+            families.append(("PROFESSIONAL_REGISTRY", [
+                f'"{norm_name}" ("professional license" OR "license verification")',
+                f'"{norm_name}" ("corporate registry" OR "company filing")',
+            ]))
         if self.local_recall or yale_context:
             seen_queries = set()
             scheduled = []
             for index in range(max(len(queries) for _, queries in families)):
                 for family, queries in families:
-                    if index < len(queries) and queries[index] not in seen_queries:
-                        seen_queries.add(queries[index])
-                        scheduled.append((family, [queries[index]]))
+                    if index >= len(queries):
+                        continue
+                    query = queries[index]
+                    key = (family if family in SCHOLARLY_API_FAMILIES else "web", query)
+                    if key not in seen_queries:
+                        seen_queries.add(key)
+                        scheduled.append((family, [query]))
             return scheduled
         return families
 
@@ -290,6 +356,31 @@ class UniversalDiscoveryEngine:
             return [], "BLOCKED", errors
         return [], "FAILED", errors
 
+    def search_scholarly_endpoint(self, provider: str, name: str, max_results: int = 10):
+        base, params = scholarly_request(provider, name, max_results)
+        url = base + "?" + urllib.parse.urlencode(params)
+        attempt = {"engine": provider, "url": url, "method": "GET", "http_status": None}
+        self.last_search_attempts = [attempt]
+        try:
+            response = safe_fetch(
+                url, timeout=8, max_response_bytes=2 * 1024 * 1024,
+                headers={"User-Agent": "YalieScout/1.2 (scholarly discovery)", "Accept": "application/json"},
+            )
+            attempt["http_status"] = response.status_code
+            if response.status_code != 200:
+                status = "BLOCKED" if response.status_code in (401, 403, 429) else "FAILED"
+                error = f"HTTP {response.status_code}"
+            else:
+                data = scholarly_records(provider, json.loads(response.content), max_results)
+                attempt.update(status="COMPLETED" if data else "NO_RESULTS", results_count=len(data))
+                return data, "COMPLETED", None
+        except SSRFSecurityError as exc:
+            status, error = "BLOCKED", f"{type(exc).__name__}: {exc}"
+        except (requests.RequestException, OSError, ValueError, AttributeError, KeyError, TypeError) as exc:
+            status, error = "FAILED", f"{type(exc).__name__}: {exc}"
+        attempt.update(status=status, error=error, results_count=0)
+        return [], status, error
+
     def run_discovery(
         self,
         name: str,
@@ -331,18 +422,35 @@ class UniversalDiscoveryEngine:
             return self.discovery_records
 
         families = self.generate_query_families(name, clues)
+        attempted_scholarly = set()
+        fallback_scheduled = self.local_recall
+        fallback_pending = []
         consecutive_stagnant_families = 0
         total_queries = 0
 
-        for fam_name, queries in families:
+        family_index = 0
+        while family_index < len(families) or fallback_pending:
+            if fallback_pending:
+                fam_name, queries = fallback_pending.pop(0)
+            else:
+                fam_name, queries = families[family_index]
+                family_index += 1
             new_in_family = 0
             for q in queries:
                 if total_queries >= self.query_budget:
                     break
                 total_queries += 1
-                search_res, q_status, q_err = self.search_web_endpoint(q, max_results=10)
+                direct = fam_name in SCHOLARLY_API_FAMILIES
+                if direct:
+                    attempted_scholarly.add(fam_name)
+                    search_res, q_status, q_err = self.search_scholarly_endpoint(fam_name, q)
+                else:
+                    search_res, q_status, q_err = self.search_web_endpoint(q, max_results=10)
+                    if not fallback_scheduled and q_status in {"BLOCKED", "FAILED"}:
+                        fallback_scheduled = True
+                        fallback_pending.extend((provider, [name]) for provider in SCHOLARLY_API_FAMILIES)
                 q_log = {
-                    "backend": "DiscoveryWebSearch",
+                    "backend": fam_name if direct else "DiscoveryWebSearch",
                     "query_family": fam_name,
                     "query_text": q,
                     "executed_at": datetime.now(timezone.utc).isoformat(),
@@ -359,7 +467,7 @@ class UniversalDiscoveryEngine:
                         self.discovered_urls.add(url)
                         new_in_family += 1
 
-                        c_id = "CAND-01"
+                        c_id = None if direct else "CAND-01"
                         rationale = f"Discovered via search query '{q}'"
                         if any(tok.lower() in res["snippet"].lower() for tok in extract_significant_tokens(clues)):
                             rationale += " with clue token match."
@@ -376,6 +484,8 @@ class UniversalDiscoveryEngine:
                             "relevance_rationale": rationale,
                             "discovered_at": datetime.now(timezone.utc).isoformat(),
                         }
+                        if direct:
+                            record["metadata"] = res["metadata"]
                         self.discovery_records.append(record)
 
                 time.sleep(0.5)
@@ -385,12 +495,21 @@ class UniversalDiscoveryEngine:
             else:
                 consecutive_stagnant_families = 0
 
-            if (not self.local_recall and not self.yale_ecosystem
+            if (not fallback_pending and not self.local_recall and not self.yale_ecosystem
                     and not any(family == "GREATER_YALE" for family, _ in families)
                     and consecutive_stagnant_families >= 3):
                 break
             if total_queries >= self.query_budget:
                 break
+
+        if fallback_scheduled:
+            for provider in SCHOLARLY_API_FAMILIES:
+                if provider not in attempted_scholarly:
+                    self.query_logs.append({
+                        "backend": provider, "query_family": provider, "query_text": name,
+                        "executed_at": datetime.now(timezone.utc).isoformat(),
+                        "status": "SKIPPED_BUDGET_EXHAUSTED", "results_count": 0,
+                    })
 
         with open(results_file, "x", encoding="utf-8") as f:
             for rec in self.discovery_records:
