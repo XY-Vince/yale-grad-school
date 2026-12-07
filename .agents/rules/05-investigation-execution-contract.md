@@ -58,7 +58,9 @@ an awarded degree, and a repository is not proof of course completion. Do not
 silently equate them with registry predicates for evaluation.
 
 ### Strictly Prohibited Categories (Out of Scope — Never Penalized)
-The pipeline must **never** attempt to search for, extract, or score the following:
+> **Scope Clarification**: The professional-only category exclusions below govern **Track B benchmark evaluation and shared-repository artifacts**. **Track A strictly-local `local-recall` investigations** follow `references/source-policy.md` §2: publicly accessible records in the public realm (including public residential/property, contact, family/associate, and civil docket records plus cross-registry linking) are permitted locally when unconfirmed inferences are flagged as `INFERRED`; bypassing authwalls/paywalls/CAPTCHAs, breached/dark-web dumps, unauthorized personal email archive access, biometric surveillance, and committing real-subject data to Git remain strictly prohibited.
+
+The pipeline must **never** attempt to search for, extract, or score the following in Track B benchmarks or shared-repo artifacts:
 - Residential addresses and personal physical locations.
 - Personal phone numbers and non-public personal email addresses.
 - Family members, spousal relationships, or personal kinship.

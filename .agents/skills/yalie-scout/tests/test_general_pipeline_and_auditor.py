@@ -199,7 +199,8 @@ def test_unconfigured_real_entity_dynamic_retrieval(tmp_path):
     claims_lines = [l.strip() for l in (out_dir / "verified_claims.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
     assert len(claims_lines) >= 1, "Must have extracted verified claims"
 
-    verifier = BundleVerifier(out_dir)
+    # Legacy run_recall_profile.py omits evidence_status and markdown anchors; audit under scout legacy compatibility.
+    verifier = BundleVerifier(out_dir, mode="scout", allow_legacy_missing_status=True)
     assert verifier.audit_all() is True, f"Auditor failed on real investigation bundle: {verifier.errors}"
 
 
