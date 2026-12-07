@@ -24,7 +24,7 @@ yale-grad-school/                  <-- (Yale) Grad School Hub
 │   └── AGENTS.md                  <-- 游戏子项目工程与机制指南
 ├── .agents/                       <-- 研究与工程智能体基础设施
 │   ├── rules/                     <-- 工程规范、措辞要求与行为守则
-│   ├── skills/                    <-- 自主研究技能（如 verify-public-person-profile）
+│   ├── skills/                    <-- 自主研究技能（如 yalie-scout）
 │   └── workflows/                 <-- 研发与运行工作流
 ├── tests/                         <-- 浏览器集成测试与单元回归测试集
 └── data/                          <-- 历史/实验性规则与辅助数据（非运行时核心）

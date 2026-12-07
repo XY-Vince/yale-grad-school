@@ -17,7 +17,7 @@ yale-grad-school/
 │   └── CONTRIBUTING.md            # Game development guidelines
 ├── .agents/                       # Autonomous Research & Engineering Agent Infrastructure
 │   ├── rules/                     # Coding standards, engineering rigor, and compliance
-│   ├── skills/                    # Research skills (e.g. verify-public-person-profile)
+│   ├── skills/                    # Research skills (e.g. yalie-scout)
 │   └── workflows/                 # Operational agent workflows
 ├── tests/                         # Test suites (browser integration, unit tests)
 └── data/                          # Historical/experimental rulesets and auxiliary playtest data

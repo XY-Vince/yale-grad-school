@@ -1,6 +1,6 @@
 ---
 trigger: model_decision
-description: "Apply to all public person investigation, profile verification, recall optimization, and verify-public-person-profile tasks, including bare person-name or short search queries in Chinese or English."
+description: "Apply to all public person investigation, profile verification, recall optimization, and yalie-scout tasks, including bare person-name or short search queries in Chinese or English."
 ---
 
 # Public Person Investigation — Execution Contract & Governance Rule
@@ -11,7 +11,13 @@ Use this rule for all autonomous and human-guided profiling, investigation, and 
 
 ## 1. Goal & Metric Hierarchy
 
-### Primary Objective
+### Routine investigation and benchmark metrics
+
+Track A prioritizes recall across relevant public professional sources. Evidence strength, identity
+attribution, and temporal status are separate. The numerical gates below apply to benchmark
+certification only. See the skill's source policy for repository sanitization and local-recall scope.
+
+### Benchmark Primary Objective
 Within the assigned query budget and strictly in-scope profile dimensions, maximize **verified claim recall** relative to pre-registered, complete withheld reference sets.
 
 ### Decisive Metric
@@ -68,7 +74,7 @@ The pipeline must **never** attempt to search for, extract, or score the followi
 To prevent conflation between target person precision and multi-candidate clustering:
 
 1. **Target Claims vs. Alternate Candidate Claims**:
-   - The primary candidate is designated via `dossier.primary_candidate_id` (default: `CAND-01`).
+   - Set `dossier.primary_candidate_id` only when evidence supports the assignment. Keep unresolved candidates separate.
    - Claims with `candidate_id == primary_candidate_id` are **target claims** and are evaluated for target Precision and Recall against target Gold facts.
    - Claims assigned to other candidates (`CAND-02`, `CAND-03`, etc.) are **alternate candidate claims**. They represent legitimate homonyms or peripheral entities.
 2. **Contamination Gating**:
@@ -117,8 +123,14 @@ When evaluating against reference sets:
 
 ### Track A: Routine Investigation Execution Contract
 When executing a live investigation for a named target (routine user task):
-1. Produce a standard `InvestigationBundle` (`source_inventory.jsonl`, `raw_sources/`, `verified_claims.jsonl`, `corroborated_leads.jsonl`, `open_questions.jsonl`, `query_logs.jsonl`, `manifest.json`, `dossier.json`, `recall_report.md`).
-2. Run end-to-end, verify byte closure via `BundleVerifier`, and deliver the dossier without requiring benchmark freezes or held-out validation for routine queries.
+1. Follow the skill's Greater Yale playbook, document actual source coverage, and retain relevant
+   records in a source-linked appendix alongside a compact evidence ledger.
+2. Keep supported facts and speculative leads separate. Write `INFERRED` / `HYPOTHESIS` in the
+   lead ledger with an `inference_basis`, concrete `verification_path`, and optional `context_source_ids`.
+   Cite these separately under `## INFERRED` in the report. Exclude inferred entries from verified claims.
+3. Run the bundle auditor with `--mode scout`. Report capture gaps and remaining semantic review.
+   Lightweight bundles can be partial. Declared hash, evidence, link, and attribution errors still apply.
+   Keep private data outside Git and use only synthetic fixtures in the shared repository.
 
 ### Track B: Skill Code Iteration & Optimization Protocol
 When modifying extractor, clustering, or collector code in `core/`:

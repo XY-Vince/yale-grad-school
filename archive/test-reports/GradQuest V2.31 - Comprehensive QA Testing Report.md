@@ -321,7 +321,7 @@ The game is **challenging but fair**. Players can win with good strategy, but mi
 
 ## Testing Artifacts
 
-- **Test Log:** `/home/ubuntu/gradquest_qa_testing_log.md`
+- **Test Log:** `gradquest_qa_testing_log.md`
 - **Test Date:** January 8, 2026
 - **Total Test Time:** ~2 hours
 - **Test Runs:** 3 (Safe, Risky, Edge Case)

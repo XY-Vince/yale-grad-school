@@ -1,0 +1,4 @@
+interface:
+  display_name: "Yalie Scout"
+  short_description: "Recall-first networking research with sourced facts and leads."
+  default_prompt: "Use $yalie-scout to research [Target Name] exhaustively for networking and outreach, retaining weak leads and separating them from supported facts."

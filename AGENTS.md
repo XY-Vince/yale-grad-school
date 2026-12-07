@@ -96,7 +96,7 @@ same command with the required approval rather than weakening the test.
 
 ## Engineering Rigor & Terminology Rules
 
-For investigation, profiling, and benchmarking tasks (such as `.agents/skills/verify-public-person-profile/`):
+For investigation, profiling, and benchmarking tasks (such as `.agents/skills/yalie-scout/`):
 - Refer to `.agents/rules/04-engineering-rigor-and-wording.md` for full term mappings.
 - File permission restrictions (`chmod 0o000` under same UID) are "file permission access blocking", never "physical isolation".
 - Avoid hyperbole ("彻底根治", "彻底解决", "100% 解决"). Use empirical phrasing: "tests pass", "not reproduced in current regression suite".
